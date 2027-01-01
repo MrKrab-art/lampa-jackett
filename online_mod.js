@@ -10368,6 +10368,7 @@
             getStream(element, function (element) {
               element.loading = false;
               var first = {
+                onlineModCdn: true,
                 url: component.getDefaultQuality(element.qualitys, element.stream),
                 quality: component.renameQualityMap(element.qualitys),
                 timeline: element.timeline,
@@ -10382,6 +10383,7 @@
                     playlist.push(first);
                   } else {
                     var cell = {
+                      onlineModCdn: true,
                       url: function url(call) {
                         getStream(elem, function (elem) {
                           cell.url = component.getDefaultQuality(elem.qualitys, elem.stream);
@@ -15488,7 +15490,7 @@
       };
     }
 
-    var mod_version = '06.12.2026-fix1';
+    var mod_version = '06.12.2026-fix2';
     var isMSX = !!(window.TVXHost || window.TVXManager);
     var isTizen = navigator.userAgent.toLowerCase().indexOf('tizen') !== -1;
     var isIFrame = window.parent !== window;
@@ -16164,6 +16166,20 @@
         }
       };
       Lampa.Manifest.plugins = manifest;
+
+      // Direct CDNVideoHub MP4 files may allow playback but lack CORS headers.
+      // Only adjust the video element created for this provider's own streams.
+      if (Lampa.Player && Lampa.Player.listener && Lampa.PlayerVideo && Lampa.PlayerVideo.video) {
+        Lampa.Player.listener.follow('ready', function (data) {
+          if (!data || !data.onlineModCdn || typeof data.url !== 'string' || /\.m3u8|\.mpd/i.test(data.url)) return;
+          var video = Lampa.PlayerVideo.video();
+          if (!video || video.tagName !== 'VIDEO' || !video.hasAttribute('crossorigin')) return;
+          video.removeAttribute('crossorigin');
+          video.load();
+          var playing = video.play();
+          if (playing && playing.catch) playing.catch(function () {});
+        });
+      }
       var button = "<div class=\"full-start__button selector view--online_mod\" data-subtitle=\"online_mod " + mod_version + "\">\n        <svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svgjs=\"http://svgjs.com/svgjs\" version=\"1.1\" width=\"512\" height=\"512\" x=\"0\" y=\"0\" viewBox=\"0 0 244 260\" style=\"enable-background:new 0 0 512 512\" xml:space=\"preserve\" class=\"\">\n        <g xmlns=\"http://www.w3.org/2000/svg\">\n            <path d=\"M242,88v170H10V88h41l-38,38h37.1l38-38h38.4l-38,38h38.4l38-38h38.3l-38,38H204L242,88L242,88z M228.9,2l8,37.7l0,0 L191.2,10L228.9,2z M160.6,56l-45.8-29.7l38-8.1l45.8,29.7L160.6,56z M84.5,72.1L38.8,42.4l38-8.1l45.8,29.7L84.5,72.1z M10,88 L2,50.2L47.8,80L10,88z\" fill=\"currentColor\"/>\n        </g></svg>\n\n        <span>#{online_mod_title}</span>\n        </div>";
       Lampa.Listener.follow('full', function (e) {
         if (e.type == 'complite') {
