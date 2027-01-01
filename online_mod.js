@@ -10035,7 +10035,8 @@
         network["native"](component.proxyLink(url, prox, prox_enc), function (json) {
           parse(json);
         }, function (a, c) {
-          component.empty('CDNVideoHub: ' + network.errorDecode(a, c));
+          if (a && a.status === 403) component.cdnDenied();
+          else component.empty('CDNVideoHub: ' + network.errorDecode(a, c));
         }, false, {
           headers: headers
         });
@@ -10309,12 +10310,13 @@
         var url = embed + 'video/' + element.data_id;
 
         if (extract && extract.vt) {
-          url = Lampa.Utils.addUrlComponent(url, 'vt=' + extract.vt);
+          url = Lampa.Utils.addUrlComponent(url, 'vt=' + encodeURIComponent(extract.vt));
         }
 
         network.clear();
         network.timeout(10000);
         network["native"](component.proxyLink(url, prox, prox_enc), function (json) {
+          if (json && json.error === 'forbidden') return error(403);
           if (json && json.sources) {
             var file = '',
                 quality = false;
@@ -10335,7 +10337,7 @@
             } else error();
           } else error();
         }, function (a, c) {
-          error();
+          error(a && a.status, c);
         }, false, {
           headers: headers
         });
@@ -10410,9 +10412,11 @@
                 item.append('<div class="torrent-item__viewed">' + Lampa.Template.get('icon_star', {}, true) + '</div>');
                 Lampa.Storage.set('online_view', viewed);
               }
-            }, function () {
+            }, function (status, reason) {
               element.loading = false;
-              Lampa.Noty.show(Lampa.Lang.translate('online_mod_nolink'));
+              if (status === 403) return component.cdnDenied();
+              if (reason === 'abort') return;
+              Lampa.Noty.show('CDNVideoHub · ' + (status ? 'HTTP ' + status : reason === 'timeout' ? Lampa.Lang.translate('network_timeout') : Lampa.Lang.translate('online_mod_nolink')));
             });
           });
           component.append(item);
@@ -10427,8 +10431,8 @@
                   file: element.stream,
                   quality: element.qualitys
                 });
-              }, function () {
-                Lampa.Noty.show(Lampa.Lang.translate('online_mod_nolink'));
+              }, function (status) {
+                Lampa.Noty.show(status === 403 ? 'CDNVideoHub · HTTP 403' : Lampa.Lang.translate('online_mod_nolink'));
               });
             }
           });
@@ -14340,6 +14344,17 @@
         return this.render();
       };
 
+      // Only switch this screen. Do not write to the user's saved source settings.
+      this.cdnDenied = function () {
+        if (!network || balanser !== 'cdnvideohub') return;
+        var msg = 'CDNVideoHub · HTTP 403 · ' + location.hostname;
+        if (!sources.filmix || filter_sources.indexOf('filmix') < 0) return this.empty(msg);
+        Lampa.Noty.show(msg + ' → Filmix');
+        balanser = 'filmix';
+        this.search();
+        setTimeout(this.closeFilter, 10);
+      };
+
       this.changeBalanser = function (balanser_name) {
         balanser = balanser_name;
         Lampa.Storage.set('online_mod_balanser', balanser);
@@ -15490,7 +15505,7 @@
       };
     }
 
-    var mod_version = '06.12.2026-fix2';
+    var mod_version = '06.12.2026-fix3';
     var isMSX = !!(window.TVXHost || window.TVXManager);
     var isTizen = navigator.userAgent.toLowerCase().indexOf('tizen') !== -1;
     var isIFrame = window.parent !== window;
